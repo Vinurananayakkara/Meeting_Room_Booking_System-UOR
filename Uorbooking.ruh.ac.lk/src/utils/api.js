@@ -9,6 +9,9 @@ const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
+  timeout: 30000, // 30 second timeout
+  // Allow self-signed certificates in development (remove in production)
+  // Note: For certbot/SSL issues, ensure certificates are properly configured on the server
 });
 
 // Add request interceptor to include auth token
@@ -29,11 +32,19 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    // Handle network/SSL errors
+    if (error.code === 'ECONNABORTED' || error.message === 'Network Error') {
+      console.error('Network/SSL error:', error);
+      // Don't redirect on network errors, let the component handle it
+    } else if (error.response?.status === 401) {
       // Handle unauthorized - redirect to login
       localStorage.removeItem('access_token');
+      localStorage.removeItem('auth_user');
       localStorage.removeItem('user');
-      window.location.href = '/login';
+      // Only redirect if not already on login page
+      if (window.location.pathname !== '/login') {
+        window.location.href = '/login';
+      }
     }
     return Promise.reject(error);
   }

@@ -37,11 +37,39 @@ if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
+// Helpers to normalize and expand allowed origins
+const normalizeOrigin = (origin) => origin?.replace(/\/$/, '');
+const expandOriginVariants = (origin) => {
+  const variants = [];
+  const normalized = normalizeOrigin(origin);
+  if (!normalized) return variants;
+  variants.push(normalized);
+  if (normalized.startsWith('https://')) {
+    variants.push(normalized.replace('https://', 'http://'));
+  } else if (normalized.startsWith('http://')) {
+    variants.push(normalized.replace('http://', 'https://'));
+  }
+  return variants;
+};
+
+const rawOrigins = (process.env.FRONTEND_URL || 'http://Uorbooking.ruh.ac.lk')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+const allowedOriginsSet = new Set();
+rawOrigins.forEach((origin) => {
+  expandOriginVariants(origin).forEach((variant) => allowedOriginsSet.add(variant));
+});
+
+const allowedOrigins = allowedOriginsSet.size
+  ? Array.from(allowedOriginsSet)
+  : ['http://Uorbooking.ruh.ac.lk'];
+
 // Initialize Socket.IO
-const socketIOOrigin = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
 const io = new Server(httpServer, {
   cors: {
-    origin: socketIOOrigin,
+    origin: allowedOrigins,
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
     credentials: true
   }
@@ -60,8 +88,7 @@ app.use(helmet({
 })); // Security headers with CORS-friendly config
 app.use(morgan('dev')); // Logging
 
-// CORS configuration - normalize origin to handle trailing slash issues
-const allowedOrigin = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
+// CORS configuration - allow multiple origins and HTTP/HTTPS variants
 app.use(cors({
   origin: (origin, callback) => {
     // Allow requests with no origin (like mobile apps or curl requests)
@@ -70,11 +97,11 @@ app.use(cors({
     // Normalize origin by removing trailing slash
     const normalizedOrigin = origin.replace(/\/$/, '');
     
-    // Check if normalized origin matches allowed origin
-    if (normalizedOrigin === allowedOrigin) {
+    // Check if normalized origin is in allowed list
+    if (allowedOrigins.includes(normalizedOrigin)) {
       callback(null, true);
     } else {
-      callback(new Error('Not allowed by CORS'));
+      callback(new Error(`Not allowed by CORS: ${normalizedOrigin}`));
     }
   },
   credentials: true

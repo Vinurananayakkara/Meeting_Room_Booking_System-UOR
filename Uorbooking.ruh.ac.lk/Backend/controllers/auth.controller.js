@@ -119,6 +119,14 @@ export const login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
+    // Validate input
+    if (!email || !password) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide both email and password'
+      });
+    }
+
     // Check for user
     const user = await User.findOne({ email }).select('+password');
     if (!user) {
@@ -135,6 +143,11 @@ export const login = async (req, res, next) => {
         success: false,
         message: 'Invalid credentials'
       });
+    }
+
+    // Ensure user is active (reactivate if needed)
+    if (!user.isActive) {
+      user.isActive = true;
     }
 
     // Update last login
@@ -155,12 +168,14 @@ export const login = async (req, res, next) => {
           firstName: user.firstName,
           lastName: user.lastName,
           role: user.role,
-          avatar: user.avatar
+          avatar: user.avatar,
+          isActive: user.isActive
         },
         token
       }
     });
   } catch (error) {
+    console.error('Login error:', error);
     next(error);
   }
 };

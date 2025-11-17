@@ -53,7 +53,19 @@ const LogIn = () => {
       })
       .catch(error => {
         console.error('Login error:', error);
-        const errorMessage = error.response?.data?.message || 'Invalid email or password';
+        let errorMessage = 'Login failed. Please try again.';
+        
+        if (error.response) {
+          // Server responded with error
+          errorMessage = error.response.data?.message || error.response.statusText || 'Invalid email or password';
+        } else if (error.request) {
+          // Request made but no response (network/SSL issue)
+          errorMessage = 'Unable to connect to server. Please check your connection or contact support.';
+        } else {
+          // Error setting up request
+          errorMessage = error.message || 'An unexpected error occurred';
+        }
+        
         toast.error(errorMessage);
         setErrors({ ...errors, apiError: errorMessage });
       });
